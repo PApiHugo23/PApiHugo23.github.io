@@ -1,0 +1,428 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<title>Sobres Amigos</title>
+
+<meta name="robots" content="noindex, nofollow">
+
+<script>
+const PASSWORD = "amigos123";
+let userPass = prompt("Introduce la contraseña:");
+if (userPass !== PASSWORD) {
+    document.write("<h1 style='background:black;color:white;text-align:center;margin-top:40vh;font-family:Arial;'>Acceso denegado</h1>");
+    throw new Error("Acceso bloqueado");
+}
+</script>
+
+<style>
+body{
+    margin:0;
+    background:#111;
+    color:white;
+    font-family:Arial, sans-serif;
+    text-align:center;
+}
+
+button{
+    padding:12px 18px;
+    margin:8px;
+    font-size:16px;
+    border-radius:8px;
+    border:none;
+    cursor:pointer;
+}
+
+#pack{
+    margin:20px auto;
+    width:180px;
+    height:260px;
+    background:linear-gradient(45deg,gold,orange);
+    display:flex;
+    align-items:center;
+    justify-content:center;
+    border-radius:12px;
+    font-weight:bold;
+    transition:all 0.4s;
+}
+
+/* CONTADORES */
+#packCounter{
+    margin-top:5px;
+    font-size:18px;
+    color:#ffcc00;
+}
+#cardCounter{
+    font-size:16px;
+    color:#00ffff;
+}
+#limitCounter{
+    font-size:14px;
+    color:#ff6666;
+    margin-bottom:10px;
+}
+
+/* ANIMACIONES */
+@keyframes shake{
+0%{transform:translateX(0);}
+20%{transform:translateX(-10px);}
+40%{transform:translateX(10px);}
+60%{transform:translateX(-10px);}
+80%{transform:translateX(10px);}
+100%{transform:translateX(0);}
+}
+@keyframes explodePack{
+0%{transform:scale(1);}
+50%{transform:scale(1.3);}
+100%{transform:scale(0); opacity:0;}
+}
+.shake{ animation:shake 0.6s; }
+.explode{ animation:explodePack 0.6s forwards; }
+
+/* CARTAS */
+.card-container{
+perspective:1000px;
+width:200px;
+height:300px;
+display:inline-block;
+margin:10px;
+}
+.card{
+width:100%;
+height:100%;
+position:relative;
+transform-style:preserve-3d;
+transition:transform 0.8s;
+border-radius:15px;
+}
+.card.flip{ transform:rotateY(180deg); }
+.face{
+position:absolute;
+width:100%;
+height:100%;
+backface-visibility:hidden;
+border-radius:15px;
+display:flex;
+flex-direction:column;
+justify-content:center;
+align-items:center;
+}
+.front{ background:#333; font-size:24px; }
+.back{ transform:rotateY(180deg); font-size:18px; }
+
+/* RAREZAS */
+.basic{background:#555;}
+.rare{background:#1f8a1f;}
+.epic{background:#6a1f8a;}
+.legendary{background:#b59b00;}
+.iluminati{background:#00ffff;}
+.balon{background:#ffcc00;}
+.momentazo{background:#ff4444;}
+.equipazo{background:#0088ff;}
+.borrachera{background:#ff00ff;}
+.ultra{background:linear-gradient(45deg,#ffd700,#ffae00);}
+.icono{background:#fff;color:black;}
+.mitica{background:#ff8800;}
+.imposible{background:#ff0000;}
+.cartaFinal{background:#fff;color:black;}
+
+/* ALBUM */
+.album{
+display:grid;
+grid-template-columns:repeat(auto-fill,120px);
+gap:10px;
+justify-content:center;
+margin-top:20px;
+margin-bottom:40px;
+}
+.album-card{
+width:120px;
+height:160px;
+background:#333;
+border-radius:10px;
+display:flex;
+flex-direction:column;
+align-items:center;
+justify-content:center;
+font-size:12px;
+}
+.locked{background:black;color:#444;}
+</style>
+</head>
+
+<body>
+
+<h2>🎴 CUPO CARTAS 🎴</h2>
+<div id="packCounter">Sobres abiertos: 0</div>
+<div id="cardCounter">Cartas: 0/84</div>
+<div id="limitCounter"></div>
+
+<div id="pack">SOBRE</div>
+<button onclick="openPack()">Abrir Sobre</button>
+<button onclick="showAlbum()">Ver Álbum</button>
+<button onclick="resetCollection()">Reiniciar Colección</button>
+
+<div id="cardArea"></div>
+<div id="albumArea"></div>
+
+<audio id="borracheraSound" src="borrachera.mp3"></audio>
+<audio id="finalSound" src="cartaFinal.mp3"></audio>
+
+<script>
+/* ===== LIMITADOR ===== */
+const MAX_PACKS = 5;
+const LIMIT_TIME = 10 * 60 * 1000;
+
+let packLimitData = JSON.parse(localStorage.getItem("packLimit")) || {
+    count: 0,
+    start: Date.now()
+};
+
+function canOpenPack(){
+    let now = Date.now();
+    if(now - packLimitData.start > LIMIT_TIME){
+        packLimitData = { count: 0, start: now };
+    }
+    if(packLimitData.count >= MAX_PACKS){
+        let remaining = Math.ceil((LIMIT_TIME - (now - packLimitData.start)) / 60000);
+        document.getElementById("limitCounter").innerText =
+            `⏳ Esperá ${remaining} min para abrir más sobres`;
+        return false;
+    }
+    document.getElementById("limitCounter").innerText =
+        `Sobres restantes: ${MAX_PACKS - packLimitData.count}/3`;
+    return true;
+}
+
+/* ===== CONTADORES ===== */
+const TOTAL_CARDS = 93;
+let unlockedCards = JSON.parse(localStorage.getItem("unlockedCards")) || [];
+let packCount = parseInt(localStorage.getItem("packCount")||"0");
+
+document.getElementById("packCounter").innerText = `Sobres abiertos: ${packCount}`;
+updateCardCounter();
+
+function updateCardCounter(){
+    document.getElementById("cardCounter").innerText =
+        `Cartas: ${unlockedCards.length}/${TOTAL_CARDS}`;
+}
+
+/* ===== RAREZAS ===== */
+const rarities = {
+    Comun:{chance:58,class:"basic"},
+    Rara:{chance:25,class:"rare"},
+    Epica:{chance:10,class:"epic"},
+    Legendaria:{chance:2,class:"legendary"},
+    Iluminati:{chance:0.2,class:"iluminati"},
+    "Balon de oro":{chance:0.13,class:"balon"},
+    Momentazo:{chance:0.08,class:"momentazo"},
+    Equipazo:{chance:0.07,class:"equipazo"},
+    Borrachera:{chance:0.12,class:"borrachera"},
+    Ultra:{chance:0.05,class:"ultra"},
+    Icono:{chance:0.025,class:"icono"},
+    Mitica:{chance:0.02,class:"mitica"},
+    Imposible:{chance:0.01,class:"imposible"},
+    "Carta Final":{chance:0.002,class:"cartaFinal"}
+};
+
+let currentPack=[], revealIndex=0;
+
+function getRandomRarity(){
+    let rand=Math.random()*100,sum=0;
+    for(let r in rarities){
+        sum+=rarities[r].chance;
+        if(rand<=sum) return r;
+    }
+    return "Comun";
+}
+function getRandomCard(){
+    let rarity=getRandomRarity();
+    let filtered=cards.filter(c=>c.rarity===rarity);
+    return filtered[Math.floor(Math.random()*filtered.length)];
+}
+
+function saveCard(card){
+    let collection=JSON.parse(localStorage.getItem("collection"))||{};
+    let key=`${card.name} (${card.rarity})`;
+    collection[key]=(collection[key]||0)+1;
+    localStorage.setItem("collection",JSON.stringify(collection));
+    if(!unlockedCards.includes(key)){
+        unlockedCards.push(key);
+        localStorage.setItem("unlockedCards",JSON.stringify(unlockedCards));
+        updateCardCounter();
+    }
+}
+
+/* ===== ABRIR SOBRE ===== */
+function openPack(){
+    if(!canOpenPack()) return;
+
+    packLimitData.count++;
+    localStorage.setItem("packLimit", JSON.stringify(packLimitData));
+
+    packCount++;
+    localStorage.setItem("packCount",packCount);
+    document.getElementById("packCounter").innerText=`Sobres abiertos: ${packCount}`;
+
+    let pack=document.getElementById("pack");
+    pack.classList.add("shake");
+    setTimeout(()=>{
+        pack.classList.remove("shake");
+        pack.classList.add("explode");
+        currentPack=[];
+        revealIndex=0;
+        document.getElementById("cardArea").innerHTML="";
+        for(let i=0;i<5;i++) currentPack.push(getRandomCard());
+        setTimeout(()=>{pack.style.display="none";revealNext();},600);
+    },600);
+}
+
+function revealNext(){
+    if(revealIndex>=currentPack.length){
+        document.getElementById("pack").style.display="flex";
+        document.getElementById("pack").classList.remove("explode");
+        return;
+    }
+    let card=currentPack[revealIndex];
+    saveCard(card);
+    let cssClass=rarities[card.rarity].class;
+    document.getElementById("cardArea").innerHTML+=`
+    <div class="card-container">
+        <div class="card flip">
+            <div class="face front">SOBRE</div>
+            <div class="face back ${cssClass}">
+                <h3>${card.name}</h3>
+                <p>${card.rarity}</p>
+            </div>
+        </div>
+    </div>`;
+    if(card.rarity==="Borrachera") document.getElementById("borracheraSound").play();
+    if(card.rarity==="Carta Final") document.getElementById("finalSound").play();
+    revealIndex++;
+    setTimeout(revealNext,500);
+}
+
+/* ===== ALBUM / RESET ===== */
+function showAlbum(){
+    let collection=JSON.parse(localStorage.getItem("collection"))||{};
+    let html="<h3>Álbum</h3>";
+    for(let r in rarities){
+        let group=cards.filter(c=>c.rarity===r);
+        if(group.length){
+            html+=`<h4>${r}</h4><div class="album">`;
+            group.forEach(c=>{
+                let key=`${c.name} (${c.rarity})`;
+                html+=collection[key]
+                ? `<div class="album-card">${c.name}<br>x${collection[key]}</div>`
+                : `<div class="album-card locked">????</div>`;
+            });
+            html+="</div>";
+        }
+    }
+    document.getElementById("albumArea").innerHTML=html;
+}
+
+function resetCollection(){
+    localStorage.clear();
+    location.reload();
+}
+
+/* ===== CARTAS ===== */
+const cards = [
+{name:"Tote",rarity:"Comun"},
+{name:"Jj",rarity:"Comun"},
+{name:"Cupo",rarity:"Comun"},
+{name:"Rafa",rarity:"Comun"},
+{name:"Hugo",rarity:"Comun"},
+{name:"Lopez",rarity:"Comun"},
+{name:"Luna",rarity:"Comun"},
+{name:"Charly",rarity:"Comun"},
+{name:"Jose",rarity:"Comun"},
+{name:"Mateo",rarity:"Comun"},
+{name:"mini David",rarity:"Comun"},
+{name:"Carlos",rarity:"Comun"},
+{name:"Gabi",rarity:"Comun"},
+{name:"Toni",rarity:"Comun"},
+{name:"Quintero",rarity:"Comun"},
+{name:"Cortes",rarity:"Comun"},
+{name:"Miguel",rarity:"Comun"},
+{name:"Ontalba",rarity:"Comun"},
+{name:"Chumi",rarity:"Comun"},
+{name:"chencho",rarity:"Comun"},
+{name:"Miguel Angel",rarity:"Comun"},
+{name:"Zulema",rarity:"Comun"},
+{name:"Sheila",rarity:"Comun"},
+{name:"Jack",rarity:"Comun"},
+{name:"Lionel",rarity:"Comun"},
+{name:"Bufalito",rarity:"Rara"},
+{name:"Torretas",rarity:"Rara"},
+{name:"Gitano",rarity:"Rara"},
+{name:"Zupo",rarity:"Rara"},
+{name:"Al palo",rarity:"Rara"},
+{name:"El siestas",rarity:"Rara"},
+{name:"El Manitas",rarity:"Rara"},
+{name:"Canario",rarity:"Rara"},
+{name:"Vaquilla",rarity:"Rara"},
+{name:"Chanchez",rarity:"Rara"},
+{name:"Chicomotosuelo",rarity:"Epica"},
+{name:"Cuponero",rarity:"Epica"},
+{name:"Chorme",rarity:"Epica"},
+{name:"Sevi",rarity:"Epica"},
+{name:"Papichencho",rarity:"Epica"},
+{name:"PapiHugo",rarity:"Epica"},
+{name:"Chusmi",rarity:"Epica"},
+{name:"El rino",rarity:"Legendaria"},
+{name:"Rubiete",rarity:"Legendaria"},
+{name:"sevilla",rarity:"Legendaria"},
+{name:"El dictador",rarity:"Iluminati"},
+{name:"Narro",rarity:"Iluminati"},
+{name:"Carletes",rarity:"Iluminati"},
+{name:"Cupi",rarity:"Balon de oro"},
+{name:"Lopez",rarity:"Balon de oro"},
+{name:"Rafita",rarity:"Balon de oro"},
+{name:"Jose",rarity:"Balon de oro"},
+{name:"Hugo",rarity:"Balon de oro"},
+{name:"Gabi",rarity:"Balon de oro"},
+{name:"Carlos",rarity:"Balon de oro"},
+{name:"JJ",rarity:"Balon de oro"},
+{name:"Tote",rarity:"Balon de oro"},
+{name:"Mateo",rarity:"Balon de oro"},
+{name:"Vicorto",rarity:"Momentazo"},
+{name:"Villares",rarity:"Momentazo"},
+{name:"Fiestas",rarity:"Momentazo"},
+{name:"San Blas",rarity:"Momentazo"},
+{name:"La Zona",rarity:"Momentazo"},
+{name:"La Segunda",rarity:"Momentazo"},
+{name:"Las motos",rarity:"Equipazo"},
+{name:"Autos",rarity:"Equipazo"},
+{name:"Equipo A",rarity:"Equipazo"},
+{name:"Equipo B",rarity:"Equipazo"},
+{name:"Equipo C",rarity:"Equipazo"},
+{name:"Piscinas",rarity:"Equipazo"},
+{name:"Peru",rarity:"Equipazo"},
+{name:"Furbol",rarity:"Equipazo"},
+{name:"Ping",rarity:"Equipazo"},
+{name:"Pong",rarity:"Equipazo"},
+{name:"Los Simios",rarity:"Equipazo"},
+{name:"Rafa",rarity:"Borrachera"},
+{name:"Cupo",rarity:"Borrachera"},
+{name:"Hugo",rarity:"Borrachera"},
+{name:"Gabi",rarity:"Borrachera"},
+{name:"Lopez",rarity:"Borrachera"},
+{name:"Jose",rarity:"Borrachera"},
+{name:"JJ",rarity:"Borrachera"},
+{name:"Tote",rarity:"Borrachera"},
+{name:"Grabiel Cupones",rarity:"Ultra"},
+{name:"doge",rarity:"Ultra"},
+{name:"Sergiol",rarity:"Ultra"},
+{name:"Perla",rarity:"Icono"},
+{name:"el de los 20",rarity:"Icono"},
+{name:"Samuel",rarity:"Icono"},
+{name:"Sobai",rarity:"Mitica"},
+{name:"Franco",rarity:"Mitica"},
+{name:"Los del betis",rarity:"Imposible"},
+{name:"El grupo",rarity:"Carta Final"}
+];
+</script>
+</body>
+</html>
